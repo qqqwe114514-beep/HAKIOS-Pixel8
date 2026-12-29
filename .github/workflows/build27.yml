@@ -1,0 +1,170 @@
+name: build27
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Runner cleanup and swap
+        run: |
+          set -x
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo swapoff -a || true
+          sudo fallocate -l 10G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=10240
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          df -h /
+          free -h
+
+      - name: Install build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential git curl python3 python3-venv perl rsync xz-utils zstd unzip 7zip flex bison m4 gawk autoconf automake pkg-config clang lld llvm llvm-21-dev libclang-21-dev libclang-cpp21-dev libclc-21-dev libllvmspirvlib-21-dev spirv-tools spirv-tools-dev glslang-tools libdrm-dev libexpat1-dev zlib1g-dev libssl-dev uuid-dev meson ninja-build cmake gcc-aarch64-linux-gnu acpica-tools nasm qemu-user apfsprogs e2fsprogs mkbootimg android-sdk-libsparse-utils fastboot openssh-client usbmuxd libtinfo6 libxml2 ldid
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+
+      - name: Install ipsw, theos and SDK
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o /tmp/ipsw.tgz https://github.com/blacktop/ipsw/releases/download/v3.1.761/ipsw_3.1.761_linux_x86_64.tar.gz
+          tar -xzf /tmp/ipsw.tgz -C "$HOME/bin"
+          chmod +x "$HOME/bin/ipsw" || true
+          "$HOME/bin/ipsw" version || true
+          export THEOS="$HOME/theos"
+          git clone -q --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
+          curl -fsSL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$THEOS/toolchain"
+          curl -fsSL -o /tmp/sdk.tar.xz https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz
+          tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          rm -f /tmp/ipsw.tgz /tmp/sdk.tar.xz
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          echo "$THEOS/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
+          ls "$THEOS/sdks"
+          ls "$THEOS/toolchain/linux/iphone/bin" | head -20
+          test -x "$THEOS/toolchain/linux/iphone/bin/ld"
+
+      - name: Build iOS 27.2 for Pixel 8
+        env:
+          THEOS: /home/runner/theos
+        run: |
+          set -euo pipefail
+          exec > >(tee /tmp/build27.log) 2>&1
+          export PATH="$HOME/bin:$THEOS/toolchain/linux/iphone/bin:$PATH"
+          date
+          mkdir -p /work && cd /work
+          git clone -q --depth 1 https://github.com/qqqwe114514-beep/HAKIOS-Pixel8.git hp8
+          cd hp8
+          git rev-parse HEAD
+          echo "== model paths D83 -> N104"
+          sed -i 's#MediaToolbox.framework/D83#MediaToolbox.framework/N104#g; s#media/D83#media/N104#g' hakios/darwin/userland/root26-darwin.sh
+          sed -i 's#media/D83#media/N104#g; s#MediaToolbox.framework/D83#MediaToolbox.framework/N104#g' hakios/init/init.c
+          grep -n 'N104' hakios/darwin/userland/root26-darwin.sh hakios/init/init.c
+          echo "== screen class for iPhone 11"
+          sed -i 's/ fbscale=3 / fbwidth=828 fbheight=1792 fbscale=2 fbsubtype=1792 /' tools/features.sh
+          grep -o 'fbwidth=[^ ]* fbheight=[^ ]* fbscale=[^ ]* fbsubtype=[^ ]*' tools/features.sh
+
+          echo "== Pixel 8 factory firmware (CP3A.261005.005)"
+          mkdir -p /tmp/factory && cd /tmp/factory
+          curl -fsSL --retry 3 -o factory.zip https://dl.google.com/dl/android/aosp/shiba-cp3a.261005.005-factory-4657297d.zip
+          python3 - <<'PY'
+          import zipfile
+          z = zipfile.ZipFile('factory.zip')
+          inner = [n for n in z.namelist() if n.rsplit('/',1)[-1].startswith('image-') and n.endswith('.zip')][0]
+          with z.open(inner) as s, open('inner.zip','wb') as o:
+              while True:
+                  b = s.read(1<<22)
+                  if not b: break
+                  o.write(b)
+          zi = zipfile.ZipFile('inner.zip')
+          for name in ['vendor.img','system.img']:
+              with zi.open(name) as s, open(name,'wb') as o:
+                  while True:
+                      b = s.read(1<<22)
+                      if not b: break
+                      o.write(b)
+              print('extracted', name)
+          PY
+          rm -f factory.zip inner.zip
+          file vendor.img system.img
+          for f in vendor system; do
+            if file "$f.img" | grep -qi 'Android sparse'; then simg2img "$f.img" "$f.raw.img"; mv "$f.raw.img" "$f.img"; fi
+          done
+          cd /work/hp8
+          ./tools/firmware.sh /tmp/factory/vendor.img /tmp/factory/system.img
+          rm -rf /tmp/factory
+
+          echo "== unpack iPhone12,1 iOS 27.2 (24B119)"
+          ./build.sh unpack 'https://updates.cdn-apple.com/2026FallFCS/22a2de9b-5ef9-44b7-9ace-62f861167fd8/iPhone12,1_27.2_24B119_Restore.ipsw'
+          python3 -c "import plistlib; m=plistlib.load(open('ios26/BuildManifest.plist','rb')); print('manifest:',m['ProductVersion'],m['ProductBuildVersion'],m['SupportedProductTypes'][:4])"
+
+          echo "== build all (kernel/dyld/loader/mesa/metal/user/signer/small/system/userdata/boot)"
+          export USERDATA_BLOCKS=59986453
+          time ./build.sh all
+
+          echo "== outputs"
+          ls -l out/boot.img out/userdata.simg
+          sha256sum out/boot.img out/userdata.simg
+          df -h /
+          free -h
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build27-log
+          path: /tmp/build27.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload boot image
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiba-ios27-boot
+          path: /work/hp8/out/boot.img
+          compression-level: 6
+          retention-days: 7
+
+      - name: Split userdata
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/uA /tmp/uB
+          split -b 1800M -d -a 2 /work/hp8/out/userdata.simg /tmp/ud.part-
+          i=0
+          for f in /tmp/ud.part-*; do
+            if [ $i -lt 3 ]; then mv "$f" /tmp/uA/; else mv "$f" /tmp/uB/; fi
+            i=$((i+1))
+          done
+          ls -l /tmp/uA /tmp/uB
+
+      - name: Upload userdata part A
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiba-ios27-userdata-a
+          path: /tmp/uA/*
+          compression-level: 1
+          retention-days: 7
+
+      - name: Upload userdata part B
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shiba-ios27-userdata-b
+          path: /tmp/uB/*
+          compression-level: 1
+          retention-days: 7
