@@ -63,7 +63,7 @@ jobs:
           exec > >(tee /tmp/build27.log) 2>&1
           export PATH="$HOME/bin:$THEOS/toolchain/linux/iphone/bin:$PATH"
           date
-          mkdir -p /work && cd /work
+          mkdir -p "$HOME/work27" && cd "$HOME/work27"
           git clone -q --depth 1 https://github.com/qqqwe114514-beep/HAKIOS-Pixel8.git hp8
           cd hp8
           git rev-parse HEAD
@@ -101,7 +101,7 @@ jobs:
           for f in vendor system; do
             if file "$f.img" | grep -qi 'Android sparse'; then simg2img "$f.img" "$f.raw.img"; mv "$f.raw.img" "$f.img"; fi
           done
-          cd /work/hp8
+          cd "$HOME/work27/hp8"
           ./tools/firmware.sh /tmp/factory/vendor.img /tmp/factory/system.img
           rm -rf /tmp/factory
 
@@ -133,7 +133,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shiba-ios27-boot
-          path: /work/hp8/out/boot.img
+          path: /home/runner/work27/hp8/out/boot.img
           compression-level: 6
           retention-days: 7
 
@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/uA /tmp/uB
-          split -b 1800M -d -a 2 /work/hp8/out/userdata.simg /tmp/ud.part-
+          split -b 1800M -d -a 2 "$HOME/work27/hp8/out/userdata.simg" /tmp/ud.part-
           i=0
           for f in /tmp/ud.part-*; do
             if [ $i -lt 3 ]; then mv "$f" /tmp/uA/; else mv "$f" /tmp/uB/; fi
