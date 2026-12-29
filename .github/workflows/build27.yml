@@ -26,7 +26,7 @@ jobs:
       - name: Install build packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential git curl python3 python3-venv perl rsync xz-utils zstd unzip 7zip flex bison m4 gawk autoconf automake pkg-config clang lld llvm llvm-21-dev libclang-21-dev libclang-cpp21-dev libclc-21-dev libllvmspirvlib-21-dev spirv-tools spirv-tools-dev glslang-tools libdrm-dev libexpat1-dev zlib1g-dev libssl-dev uuid-dev meson ninja-build cmake gcc-aarch64-linux-gnu libc6-dev-arm64-cross acpica-tools nasm qemu-user apfsprogs e2fsprogs mkbootimg android-sdk-libsparse-utils fastboot openssh-client usbmuxd libtinfo6
+          sudo apt-get install -y --no-install-recommends build-essential git curl python3 python3-venv perl rsync xz-utils zstd unzip 7zip flex bison m4 gawk autoconf automake pkg-config clang lld llvm llvm-21-dev libclang-21-dev libclang-cpp21-dev libclc-21-dev libllvmspirvlib-21-dev spirv-tools spirv-tools-dev glslang-tools libdrm-dev libexpat1-dev zlib1g-dev libssl-dev uuid-dev meson ninja-build cmake gcc-aarch64-linux-gnu libc6-dev-arm64-cross acpica-tools nasm qemu-user apfsprogs e2fsprogs mkbootimg android-sdk-libsparse-utils fastboot openssh-client usbmuxd libtinfo6 liblzfse1 python3-cryptography
 
       - name: Setup Go
         uses: actions/setup-go@v5
