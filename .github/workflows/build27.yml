@@ -66,6 +66,16 @@ jobs:
           git clone -q --depth 1 https://github.com/qqqwe114514-beep/HAKIOS-Pixel8.git hp8
           cd hp8
           git rev-parse HEAD
+          echo "== patch build.sh: create dyld-strip output directory"
+          python3 - <<'PY'
+          p = 'build.sh'
+          s = open(p).read()
+          old = 'rm -rf "$IOS/dyld-strip"; "$PACSTRIP" cache'
+          new = 'rm -rf "$IOS/dyld-strip"; mkdir -p "$IOS/dyld-strip"; "$PACSTRIP" cache'
+          assert old in s, 'dyld line not found'
+          open(p, 'w').write(s.replace(old, new, 1))
+          print('patched dyld-strip mkdir')
+          PY
           echo "== model paths D83 -> N104"
           sed -i 's#MediaToolbox.framework/D83#MediaToolbox.framework/N104#g; s#media/D83#media/N104#g' hakios/darwin/userland/root26-darwin.sh
           sed -i 's#media/D83#media/N104#g; s#MediaToolbox.framework/D83#MediaToolbox.framework/N104#g' hakios/init/init.c
