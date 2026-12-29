@@ -50,7 +50,6 @@ jobs:
           rm -f /tmp/ipsw.tgz /tmp/sdk.tar.xz
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-          echo "$THEOS/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
           ls "$THEOS/sdks"
           ls "$THEOS/toolchain/linux/iphone/bin" | head -20
           test -x "$THEOS/toolchain/linux/iphone/bin/ld"
@@ -61,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           exec > >(tee /tmp/build27.log) 2>&1
-          export PATH="$HOME/bin:$THEOS/toolchain/linux/iphone/bin:$PATH"
+          export PATH="$HOME/bin:$PATH"
           date
           mkdir -p "$HOME/work27" && cd "$HOME/work27"
           git clone -q --depth 1 https://github.com/qqqwe114514-beep/HAKIOS-Pixel8.git hp8
